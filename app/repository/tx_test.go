@@ -3,10 +3,82 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var _ DBTX = (*pgxpool.Pool)(nil)
+var _ DBTX = (pgx.Tx)(nil)
+
+func TestTxManager_ErrorClassification(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		attempts int
+	}{
+		{"wrapped serialization", fmt.Errorf("commit transaction: %w", &pgconn.PgError{Code: "40001"}), 4},
+		{"wrapped deadlock", fmt.Errorf("transaction callback: %w", &pgconn.PgError{Code: "40P01"}), 4},
+		{"unknown commit outcome", fmt.Errorf("commit transaction: %w", errors.New("connection lost")), 1},
+		{"commit rollback", pgx.ErrTxCommitRollback, 1},
+		{"cancelled", context.Canceled, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := NewTxManager(nil)
+			attempts := 0
+			m.runTxOnce = func(context.Context, func(DBTX) error) error {
+				attempts++
+				return tc.err
+			}
+			start := time.Now()
+			err := m.WithTx(context.Background(), func(DBTX) error { return nil })
+			if !errors.Is(err, tc.err) || attempts != tc.attempts {
+				t.Fatalf("err=%v attempts=%d, want original error and %d attempts", err, attempts, tc.attempts)
+			}
+			if tc.attempts == 4 && time.Since(start) < 350*time.Millisecond {
+				t.Fatal("retry did not honor cumulative 50/100/200ms backoff")
+			}
+		})
+	}
+}
+
+func TestTxManager_CancellationDuringBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		m := NewTxManager(nil)
+		attempts := 0
+		m.runTxOnce = func(context.Context, func(DBTX) error) error {
+			attempts++
+			return &pgconn.PgError{Code: "40001"}
+		}
+		done := make(chan error, 1)
+		go func() { done <- m.WithTx(ctx, func(DBTX) error { return nil }) }()
+		// Fake time cannot advance while this goroutine runs. Wait proves the
+		// transaction goroutine has reached its backoff select before cancellation.
+		synctest.Wait()
+		if attempts != 1 {
+			t.Fatalf("expected one attempt before cancellation, got %d", attempts)
+		}
+		select {
+		case err := <-done:
+			t.Fatalf("returned before cancellation: %v", err)
+		default:
+		}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("expected cancellation, got %v", err)
+		}
+		if attempts != 1 {
+			t.Fatalf("retried after cancellation: %d", attempts)
+		}
+	})
+}
 
 func TestTxManager_RetryLogic(t *testing.T) {
 	t.Run("SuccessOnFirstAttempt", func(t *testing.T) {
