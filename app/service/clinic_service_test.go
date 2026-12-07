@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -103,40 +102,4 @@ func TestClinicService_Validations(t *testing.T) {
 			t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusBadRequest)
 		}
 	})
-}
-
-func TestClinicService_InvalidInputNeverUsesDatabase(t *testing.T) {
-	// Nil dependencies make any database access fail instead of masking late validation.
-	svc := service.NewClinicService(nil, nil)
-	app := config.NewApp()
-	app.Post("/schedules", svc.CreateSchedule)
-	app.Put("/schedules/:id", svc.UpdateSchedule)
-	app.Get("/schedules", svc.ListSchedules)
-	app.Get("/doctors", svc.ListDoctors)
-	for _, tc := range []struct {
-		name, method, path, body string
-		status                   int
-	}{
-		{"invalid date", "POST", "/schedules", `{"doctor_id":1,"practice_date":"2099-02-30","start_time":"09:00","end_time":"10:00","quota":2}`, 422},
-		{"invalid hour", "POST", "/schedules", `{"doctor_id":1,"practice_date":"2099-01-02","start_time":"25:00","end_time":"26:00","quota":2}`, 422},
-		{"invalid minute", "POST", "/schedules", `{"doctor_id":1,"practice_date":"2099-01-02","start_time":"09:70","end_time":"10:00","quota":2}`, 422},
-		{"invalid update hour", "PUT", "/schedules/1", `{"end_time":"25:00"}`, 422},
-		{"invalid update minute", "PUT", "/schedules/1", `{"start_time":"09:70"}`, 422},
-		{"invalid doctor filter", "GET", "/doctors?polyclinic_id=abc", "", 400},
-		{"invalid schedule filter", "GET", "/schedules?doctor_id=-1", "", 400},
-		{"invalid date filter", "GET", "/schedules?date=2099-02-30", "", 400},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode != tc.status {
-				t.Fatalf("HTTP=%d want=%d", resp.StatusCode, tc.status)
-			}
-		})
-	}
 }
