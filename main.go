@@ -19,12 +19,18 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Printf("[ERROR] %v", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	roleFlag := flag.String("role", "api", "Tipe instance: 'api' atau 'worker'")
 	flag.Parse()
 
 	if *roleFlag == "worker" {
-		runWorker()
-		return
+		return runWorker()
 	}
 
 	// 1. Muat environment
@@ -71,6 +77,17 @@ func main() {
 		ClinicService: clinicService,
 	})
 
+	// Start menjalankan goroutine internal tanpa signal handler kedua dari Run.
+	workerServer := config.NewWorkerServer(nil)
+	if err := workerServer.Start(NewWorkerMux(helper.NewLogMailer(nil))); err != nil {
+		return fmt.Errorf("memulai Asynq worker: %w", err)
+	}
+	defer workerServer.Shutdown()
+	if err := workerServer.Ping(); err != nil {
+		return fmt.Errorf("koneksi Redis worker gagal: %w", err)
+	}
+	log.Println("[INFO] Asynq worker server berjalan di background...")
+
 	// 6. Jalankan Server HTTP
 	port := config.GetEnv("APP_PORT", "3000")
 	go func() {
@@ -81,24 +98,9 @@ func main() {
 		}
 	}()
 
-	// 7. Jalankan Asynq Background Worker (Decision #6)
-	workerServer := config.NewWorkerServer(nil)
-	logMailer := helper.NewLogMailer(nil)
-	workerMux := NewWorkerMux(logMailer)
-
-	go func() {
-		log.Println("[INFO] Asynq worker server berjalan di background...")
-		if err := workerServer.Run(workerMux); err != nil {
-			log.Printf("[INFO] Asynq worker berhenti: %v\n", err)
-		}
-	}()
-
 	// 8. Graceful Shutdown
 	<-ctx.Done()
 	log.Println("[INFO] Menerima sinyal terminasi, mematikan server dan worker secara graceful...")
-
-	// Matikan Asynq worker
-	workerServer.Shutdown()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -107,5 +109,5 @@ func main() {
 		log.Printf("[ERROR] Gagal mematikan server Fiber secara normal: %v\n", err)
 	}
 
-	log.Println("[INFO] Server dan worker berhasil dimatikan dengan aman")
+	return nil
 }

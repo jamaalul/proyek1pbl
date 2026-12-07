@@ -75,6 +75,9 @@ func (r *clinicPostgresRepository) ListPolyclinics(ctx context.Context, db DBTX)
 		}
 		result = append(result, p)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list polyclinics: %w", err)
+	}
 	if result == nil {
 		result = []model.Polyclinic{}
 	}
@@ -148,6 +151,9 @@ func (r *clinicPostgresRepository) ListDoctors(ctx context.Context, db DBTX, pol
 			return nil, fmt.Errorf("scan doctor: %w", err)
 		}
 		result = append(result, d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list doctors: %w", err)
 	}
 	if result == nil {
 		result = []model.Doctor{}
@@ -322,6 +328,9 @@ func (r *clinicPostgresRepository) ListSchedules(ctx context.Context, db DBTX, d
 			return nil, fmt.Errorf("scan schedule: %w", err)
 		}
 		result = append(result, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list schedules: %w", err)
 	}
 	if result == nil {
 		result = []model.DoctorSchedule{}
