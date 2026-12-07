@@ -48,6 +48,7 @@ func NewPool(ctx context.Context) (*pgxpool.Pool, error) {
 	cfg.MaxConns = int32(maxConns)
 	cfg.MaxConnLifetime = time.Hour
 	cfg.MaxConnIdleTime = 30 * time.Minute
+	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

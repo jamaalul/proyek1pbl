@@ -17,6 +17,9 @@ import (
 
 // NewWorkerMux mengonfigurasi multiplexer routing task untuk background worker Asynq.
 func NewWorkerMux(mailer helper.Mailer) *asynq.ServeMux {
+	if mailer == nil {
+		mailer = helper.NewLogMailer(nil)
+	}
 	mux := asynq.NewServeMux()
 
 	mux.HandleFunc(model.TaskTypeAppointmentConfirmation, func(ctx context.Context, t *asynq.Task) error {
@@ -29,16 +32,13 @@ func NewWorkerMux(mailer helper.Mailer) *asynq.ServeMux {
 		body := fmt.Sprintf("Halo %s, reservasi Anda pada tanggal %s berhasil dengan nomor antrean %d.",
 			payload.PatientName, payload.PracticeDate, payload.QueueNumber)
 
-		if mailer == nil {
-			mailer = helper.NewLogMailer(nil)
-		}
 		return mailer.Send(ctx, payload.PatientEmail, subject, body)
 	})
 
 	return mux
 }
 
-func runWorker() {
+func runWorker() error {
 	config.LoadEnv()
 
 	srv := config.NewWorkerServer(nil)
@@ -48,14 +48,16 @@ func runWorker() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	go func() {
-		log.Println("[INFO] Background worker Asynq berjalan...")
-		if err := srv.Run(mux); err != nil {
-			log.Printf("[ERROR] Worker terhenti: %v\n", err)
-		}
-	}()
+	if err := srv.Start(mux); err != nil {
+		return fmt.Errorf("memulai Asynq worker: %w", err)
+	}
+	defer srv.Shutdown()
+	if err := srv.Ping(); err != nil {
+		return fmt.Errorf("koneksi Redis worker gagal: %w", err)
+	}
+	log.Println("[INFO] Background worker Asynq berjalan...")
 
 	<-ctx.Done()
 	log.Println("[INFO] Menghentikan background worker secara graceful...")
-	srv.Shutdown()
+	return nil
 }
