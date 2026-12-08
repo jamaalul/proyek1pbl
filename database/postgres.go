@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"log"
 	"math"
 	"net"
 	"net/url"
@@ -16,10 +17,18 @@ import (
 
 // NewPool membuat connection pool ke basis data PostgreSQL menggunakan pgxpool
 func NewPool(ctx context.Context) (*pgxpool.Pool, error) {
-	databaseName := config.GetEnv("DB_NAME", "medicare_db")
+	databaseName := config.GetEnv("DB_NAME", "4_sehat_5_haji_db")
+	dbPassword := os.Getenv("DB_PASSWORD")
+	if dbPassword == "" {
+		if config.GetEnv("APP_ENV", "development") != "development" {
+			return nil, fmt.Errorf("DB_PASSWORD wajib diisi di luar mode development")
+		}
+		log.Println("[PERINGATAN] DB_PASSWORD kosong pada mode development")
+	}
+
 	dsnURL := url.URL{
 		Scheme:  "postgres",
-		User:    url.UserPassword(config.GetEnv("DB_USER", "postgres"), config.GetEnv("DB_PASSWORD", "postgres")),
+		User:    url.UserPassword(config.GetEnv("DB_USER", "postgres"), dbPassword),
 		Host:    net.JoinHostPort(config.GetEnv("DB_HOST", "localhost"), config.GetEnv("DB_PORT", "5432")),
 		Path:    "/" + databaseName,
 		RawPath: "/" + url.PathEscape(databaseName),

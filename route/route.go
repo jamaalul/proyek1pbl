@@ -5,10 +5,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jamaalul/proyek1pbl/app/service"
 	"github.com/jamaalul/proyek1pbl/helper"
+	"github.com/redis/go-redis/v9"
 )
 
 type Dependencies struct {
 	Pool          *pgxpool.Pool
+	Redis         *redis.Client
 	JWT           *helper.JWTManager
 	Permissions   *helper.PermissionSet
 	Denylist      *helper.TokenDenylist
@@ -34,8 +36,18 @@ func Register(app *fiber.App, deps Dependencies) {
 			}
 		}
 
+		redisStatus := "ok"
+		if deps.Redis == nil {
+			redisStatus = "fallback (offline)"
+		} else {
+			if err := deps.Redis.Ping(c.Context()).Err(); err != nil {
+				redisStatus = "error: " + err.Error()
+			}
+		}
+
 		return helper.Success(c, fiber.StatusOK, "server dan basis data berjalan normal", fiber.Map{
 			"postgres": dbStatus,
+			"redis":    redisStatus,
 		})
 	})
 
@@ -44,6 +56,6 @@ func Register(app *fiber.App, deps Dependencies) {
 		RegisterAuthRoutes(v1, deps.AuthService, deps.JWT, deps.Denylist)
 	}
 	if deps.ClinicService != nil {
-		RegisterClinicRoutes(v1, deps.ClinicService, deps.JWT, deps.Permissions)
+		RegisterClinicRoutes(v1, deps.ClinicService, deps.JWT, deps.Permissions, deps.Denylist)
 	}
 }

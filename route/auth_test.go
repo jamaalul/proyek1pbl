@@ -6,9 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gofiber/fiber/v2"
 	"github.com/jamaalul/proyek1pbl/app/service"
 	"github.com/jamaalul/proyek1pbl/config"
 	"github.com/jamaalul/proyek1pbl/helper"
+	"github.com/jamaalul/proyek1pbl/middleware"
 	"github.com/jamaalul/proyek1pbl/route"
 )
 
@@ -41,4 +43,22 @@ func TestAuthRoutes_ProtectedEndpoints(t *testing.T) {
 			t.Errorf("status = %d, want %d", resp.StatusCode, http.StatusUnauthorized)
 		}
 	})
+}
+
+func TestLoginRateLimiter_SkipsSuccessfulRequests(t *testing.T) {
+	app := config.NewApp()
+	app.Post("/login", middleware.LoginRateLimiter(), func(c *fiber.Ctx) error {
+		return c.SendStatus(http.StatusOK)
+	})
+
+	for i := 0; i < 15; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/login", nil)
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("request %d failed: %v", i, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("request %d status = %d, want 200 (successful requests must not trigger rate limit)", i, resp.StatusCode)
+		}
+	}
 }

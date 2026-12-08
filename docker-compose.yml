@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
-      POSTGRES_DB: ${DB_NAME:-medicare_db}
+      POSTGRES_DB: ${DB_NAME:-4_sehat_5_haji_db}
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
