@@ -11,6 +11,8 @@ type Dependencies struct {
 	Pool          *pgxpool.Pool
 	JWT           *helper.JWTManager
 	Permissions   *helper.PermissionSet
+	Denylist      *helper.TokenDenylist
+	AuthService   *service.AuthService
 	ClinicService *service.ClinicService
 }
 
@@ -38,6 +40,9 @@ func Register(app *fiber.App, deps Dependencies) {
 	})
 
 	v1 := app.Group("/api/v1")
+	if deps.AuthService != nil {
+		RegisterAuthRoutes(v1, deps.AuthService, deps.JWT, deps.Denylist)
+	}
 	if deps.ClinicService != nil {
 		RegisterClinicRoutes(v1, deps.ClinicService, deps.JWT, deps.Permissions)
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/jamaalul/proyek1pbl/database"
 	"github.com/jamaalul/proyek1pbl/helper"
 	"github.com/jamaalul/proyek1pbl/route"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -66,6 +67,22 @@ func run() error {
 	app := config.NewApp()
 
 	txMgr := repository.NewTxManager(pool)
+	userRepo := repository.NewUserRepository(pool)
+	if err := database.SeedAdmin(ctx, pool, userRepo); err != nil {
+		log.Printf("[PERINGATAN] Gagal seed admin awal: %v\n", err)
+	}
+
+	redisOpt := config.RedisOpt()
+	redisClient := redis.NewClient(&redis.Options{
+		Addr:     redisOpt.Addr,
+		Password: redisOpt.Password,
+		DB:       redisOpt.DB,
+	})
+	defer redisClient.Close()
+
+	denylist := helper.NewTokenDenylist(redisClient)
+	authService := service.NewAuthService(userRepo, jwtManager, denylist)
+
 	clinicRepo := repository.NewClinicRepository(pool)
 	clinicService := service.NewClinicService(clinicRepo, txMgr)
 
@@ -74,6 +91,8 @@ func run() error {
 		Pool:          pool,
 		JWT:           jwtManager,
 		Permissions:   permissions,
+		Denylist:      denylist,
+		AuthService:   authService,
 		ClinicService: clinicService,
 	})
 
