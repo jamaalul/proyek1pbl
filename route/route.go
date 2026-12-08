@@ -9,13 +9,15 @@ import (
 )
 
 type Dependencies struct {
-	Pool          *pgxpool.Pool
-	Redis         *redis.Client
-	JWT           *helper.JWTManager
-	Permissions   *helper.PermissionSet
-	Denylist      *helper.TokenDenylist
-	AuthService   *service.AuthService
-	ClinicService *service.ClinicService
+	Pool               *pgxpool.Pool
+	Redis              *redis.Client
+	JWT                *helper.JWTManager
+	Permissions        *helper.PermissionSet
+	Denylist           *helper.TokenDenylist
+	AuthService        *service.AuthService
+	ClinicService      *service.ClinicService
+	AppointmentService *service.AppointmentService
+	MedicalService     *service.MedicalRecordService
 }
 
 func Register(app *fiber.App, deps Dependencies) {
@@ -57,5 +59,11 @@ func Register(app *fiber.App, deps Dependencies) {
 	}
 	if deps.ClinicService != nil {
 		RegisterClinicRoutes(v1, deps.ClinicService, deps.JWT, deps.Permissions, deps.Denylist)
+	}
+	if deps.AppointmentService != nil {
+		RegisterAppointmentRoutes(v1, deps.AppointmentService, deps.JWT, deps.Permissions, deps.Denylist)
+	}
+	if deps.MedicalService != nil {
+		RegisterMedicalRoutes(v1, deps.MedicalService, deps.JWT, deps.Permissions, deps.Denylist)
 	}
 }

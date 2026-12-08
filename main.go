@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/hibiken/asynq"
 	"github.com/jamaalul/proyek1pbl/app/repository"
 	"github.com/jamaalul/proyek1pbl/app/service"
 	"github.com/jamaalul/proyek1pbl/config"
@@ -94,15 +95,26 @@ func run() error {
 	clinicRepo := repository.NewClinicRepository(pool)
 	clinicService := service.NewClinicService(clinicRepo, txMgr)
 
+	asynqClient := asynq.NewClient(redisOpt)
+	defer asynqClient.Close()
+
+	apptRepo := repository.NewAppointmentRepository(pool)
+	apptService := service.NewAppointmentService(apptRepo, clinicRepo, userRepo, txMgr, asynqClient)
+
+	recordRepo := repository.NewMedicalRecordRepository(pool)
+	medicalService := service.NewMedicalRecordService(recordRepo, apptRepo, clinicRepo, txMgr)
+
 	// 5. Daftarkan Endpoint Router
 	route.Register(app, route.Dependencies{
-		Pool:          pool,
-		Redis:         redisClient,
-		JWT:           jwtManager,
-		Permissions:   permissions,
-		Denylist:      denylist,
-		AuthService:   authService,
-		ClinicService: clinicService,
+		Pool:               pool,
+		Redis:              redisClient,
+		JWT:                jwtManager,
+		Permissions:        permissions,
+		Denylist:           denylist,
+		AuthService:        authService,
+		ClinicService:      clinicService,
+		AppointmentService: apptService,
+		MedicalService:     medicalService,
 	})
 
 	// Start menjalankan goroutine internal tanpa signal handler kedua dari Run.
