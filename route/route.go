@@ -44,6 +44,6 @@ func Register(app *fiber.App, deps Dependencies) {
 		RegisterAuthRoutes(v1, deps.AuthService, deps.JWT, deps.Denylist)
 	}
 	if deps.ClinicService != nil {
-		RegisterClinicRoutes(v1, deps.ClinicService, deps.JWT, deps.Permissions)
+		RegisterClinicRoutes(v1, deps.ClinicService, deps.JWT, deps.Permissions, deps.Denylist)
 	}
 }

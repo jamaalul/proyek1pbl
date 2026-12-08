@@ -7,8 +7,8 @@ import (
 	"github.com/jamaalul/proyek1pbl/middleware"
 )
 
-func RegisterClinicRoutes(r fiber.Router, svc *service.ClinicService, jwtMgr *helper.JWTManager, perms *helper.PermissionSet) {
-	api := r.Group("", middleware.RequireAuth(jwtMgr))
+func RegisterClinicRoutes(r fiber.Router, svc *service.ClinicService, jwtMgr *helper.JWTManager, perms *helper.PermissionSet, denylist ...*helper.TokenDenylist) {
+	api := r.Group("", middleware.RequireAuth(jwtMgr, denylist...))
 
 	// Polyclinics
 	api.Get("/polyclinics", svc.ListPolyclinics)
