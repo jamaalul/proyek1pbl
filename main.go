@@ -97,6 +97,7 @@ func run() error {
 	// 5. Daftarkan Endpoint Router
 	route.Register(app, route.Dependencies{
 		Pool:          pool,
+		Redis:         redisClient,
 		JWT:           jwtManager,
 		Permissions:   permissions,
 		Denylist:      denylist,
