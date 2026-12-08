@@ -34,8 +34,22 @@ func run() error {
 		return runWorker()
 	}
 
-	// 1. Muat environment
+	// 1. Muat environment & validasi konfigurasi startup (PRD §11)
 	config.LoadEnv()
+
+	appEnv := config.GetEnv("APP_ENV", "development")
+	tz := config.GetEnv("APP_TIMEZONE", "Asia/Jakarta")
+	if _, err := time.LoadLocation(tz); err != nil {
+		return fmt.Errorf("APP_TIMEZONE tidak valid (%s): %w", tz, err)
+	}
+
+	jwtSecret := config.GetEnv("JWT_SECRET", "")
+	if appEnv != "development" && len(jwtSecret) < 32 {
+		return fmt.Errorf("JWT_SECRET minimal 32 karakter di luar mode development")
+	}
+	if jwtSecret == "" {
+		jwtSecret = "supersecretjwtkey_min32characters_2026"
+	}
 
 	// 2. Hubungkan ke database PostgreSQL
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -51,17 +65,11 @@ func run() error {
 	}
 
 	// 3. Setup JWT Manager & Autorisasi RBAC
-	jwtSecret := config.GetEnv("JWT_SECRET", "supersecretjwtkey_min32characters_2026")
 	jwtIssuer := config.GetEnv("JWT_ISSUER", "4-sehat-5-haji")
 	accessTTL := time.Duration(config.GetEnvInt("JWT_TTL_MINUTES", 60)) * time.Minute
 	jwtManager := helper.NewJWTManager(jwtSecret, jwtIssuer, accessTTL)
 
-	roleRepo := repository.NewRoleRepository(pool)
-	permMap, err := roleRepo.LoadPermissions(ctx)
-	if err != nil || len(permMap) == 0 {
-		permMap = helper.DefaultClinicPermissions()
-	}
-	permissions := helper.NewPermissionSet(permMap)
+	permissions := helper.NewPermissionSet(helper.DefaultClinicPermissions())
 
 	// 4. Inisialisasi Fiber App dengan Centralized Error Handler & Global Middlewares
 	app := config.NewApp()
