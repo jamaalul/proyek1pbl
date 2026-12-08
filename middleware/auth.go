@@ -58,5 +58,6 @@ func LoginRateLimiter() fiber.Handler {
 		LimitReached: func(c *fiber.Ctx) error {
 			return helper.TooManyRequests("terlalu banyak percobaan login, coba lagi setelah 1 menit")
 		},
+		SkipSuccessfulRequests: true,
 	})
 }

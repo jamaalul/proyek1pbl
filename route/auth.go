@@ -8,9 +8,8 @@ import (
 )
 
 func RegisterAuthRoutes(r fiber.Router, authSvc *service.AuthService, jwtMgr *helper.JWTManager, denylist ...*helper.TokenDenylist) {
-	limiter := middleware.LoginRateLimiter()
-	r.Post("/auth/register", limiter, middleware.RequireJSON, authSvc.Register)
-	r.Post("/auth/login", limiter, middleware.RequireJSON, authSvc.Login)
+	r.Post("/auth/register", middleware.LoginRateLimiter(), middleware.RequireJSON, authSvc.Register)
+	r.Post("/auth/login", middleware.LoginRateLimiter(), middleware.RequireJSON, authSvc.Login)
 
 	auth := r.Group("", middleware.RequireAuth(jwtMgr, denylist...))
 	auth.Post("/auth/logout", authSvc.Logout)
